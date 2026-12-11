@@ -1,4 +1,4 @@
-const CACHE = 'agenda-v4';
+const CACHE = 'agenda-v5';
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -14,10 +14,22 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Network first: online, always fetch the latest version and keep a copy.
+// Offline, fall back to the saved copy (this includes React, Babel and
+// Tailwind from the CDN, so the app still opens without internet).
 self.addEventListener('fetch', e => {
-  if (e.request.url.includes('index.html') || e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).catch(() => caches.match('./index.html')));
-    return;
-  }
-  e.respondWith(fetch(e.request));
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request)
+      .then(res => {
+        const copy = res.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy));
+        return res;
+      })
+      .catch(() =>
+        caches.match(e.request).then(r =>
+          r || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())
+        )
+      )
+  );
 });
